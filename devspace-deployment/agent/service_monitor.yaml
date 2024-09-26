@@ -1,0 +1,15 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kubert-agent-slack
+  labels:
+    release: prometheus-stack
+spec:
+  jobLabel: kubert-agent-slack
+  selector:
+    matchLabels:
+      app: kubert-agent-slack
+  endpoints:
+  - port: uvicorn
+    interval: 30s
+    path: /metrics

@@ -1,0 +1,14 @@
+images:
+    dev-optimized:
+        imageConfigHash: 33c5354727bc46808fa55f765c2c5d13c965e7d2fc09a0e533dca28ffa233d53
+        dockerfileHash: 54f7fd3ae08595c973366540f483ad9ee87ba1636ca1eaeb9adebe1788eead79
+        imageName: northamerica-northeast2-docker.pkg.dev/tcinc-dev/tc-tekstack-kps-na-ne2-docker-images/agents/kubert-agent-slack-devspace
+        tag: adAJSpv
+    slack-agent:
+        imageConfigHash: 115ddd023af450aa828c1bae4d7993fbaa9bf4f457669a596cf38016d206e794
+        dockerfileHash: 37622e0fdb13c4dc24a6f03a1cf0b8a08389478e4fd05bb0ae63a59ea731706c
+        imageName: northamerica-northeast2-docker.pkg.dev/tcinc-dev/tc-tekstack-kps-na-ne2-docker-images/agents/kubert-agent-slack
+        tag: bBoUafz
+lastContext:
+    namespace: kubert-agent-patryk
+    context: gke_tcinc-dev_northamerica-northeast2-a_tc-tekstack-kps-prod-cluster

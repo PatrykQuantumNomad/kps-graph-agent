@@ -1,0 +1,36 @@
+digraph G {
+  rankdir=LR;
+  node [shape=box];
+  
+  subgraph cluster_0 {
+    label="Local Machine";
+    style=filled;
+    color=lightgrey;
+    node [style=filled,color=white];
+    LocalApp [label="Local App"];
+  }
+
+  subgraph cluster_1 {
+    label="Kubernetes Cluster";
+    style=filled;
+    color=lightgrey;
+    node [style=filled,color=white];
+    Ingress [label="Ingress (SSL)"];
+    Service [label="DevSpace Service"];
+    LB [label="Load Balancer"];
+    LB -> Ingress -> Service;
+  }
+
+  subgraph cluster_2 {
+    label="Slack";
+    style=filled;
+    color=lightgrey;
+    node [style=filled,color=white];
+    SlackChannel [label="Slack Channel"];
+  }
+
+  // Edges
+  LocalApp -> SlackChannel [label="1. Send message"];
+  SlackChannel -> LB [label="2. Slack events  (kubert-agent.tekstackapps.com)"];
+  Service -> LocalApp [label="3. Forward requests"];
+}

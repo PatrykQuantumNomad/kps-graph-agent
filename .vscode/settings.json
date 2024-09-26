@@ -1,0 +1,76 @@
+{
+    "window.zoomLevel": 2,
+    "editor.rulers": [100],
+    "editor.insertSpaces": true,
+    "editor.tabSize": 2,
+
+    "files.encoding": "utf8",
+    "files.eol": "\n",
+    "files.insertFinalNewline": true,
+    "files.trimFinalNewlines": true,
+    "files.trimTrailingWhitespace": true,
+    "files.exclude": {
+        "out": true,
+        "dist": true,
+        "**/*.pyc": true,
+        "obj": true,
+        "bin": true,
+        "**/__pycache__": true,
+        "**/.mypy_cache/**": true
+    },
+    "search.exclude": {
+        "out": true,
+        "dist": true,
+        "coverage": true,
+    },
+    "[markdown]": {
+        "editor.wordWrapColumn": 80,
+        "editor.wordWrap": "wordWrapColumn",
+        "editor.quickSuggestions": {
+            "comments": "off",
+            "strings": "off",
+            "other": "off"
+        },
+        "files.trimTrailingWhitespace": false
+    },
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.formatOnSave": true,
+        "editor.formatOnType": true,
+        "editor.codeActionsOnSave": {
+            "source.fixAll": "explicit",
+            "source.organizeImports": "explicit"
+        }
+    },
+    "[json]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "[jsonc]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+    },
+    "cSpell.words": [
+        "ainvoke",
+        "checkpointer",
+        "eventhandler",
+        "fastapi",
+        "healthcheck",
+        "jsonable",
+        "langchain",
+        "langgraph",
+        "langsmith",
+        "levelname",
+        "llms",
+        "openai",
+        "psycopg",
+        "pydantic",
+        "starlette",
+        "Tavily",
+        "uvicorn"
+    ],
+    "python.testing.pytestArgs": [
+        "tests"
+    ],
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestEnabled": true,
+    "python.analysis.typeCheckingMode": "strict"
+}

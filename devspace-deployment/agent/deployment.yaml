@@ -1,0 +1,62 @@
+kind: Deployment
+apiVersion: apps/v1
+metadata:
+  name: kubert-agent-slack
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: kubert-agent-slack
+  template:
+    metadata:
+      labels:
+        app: kubert-agent-slack
+    spec:
+      containers:
+        - name: kubert-agent-slack
+          image: "replace-me"
+          ports:
+            - containerPort: 3000
+          env:
+            - name: DB_HOST
+              value: "postgres"
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_NAME
+              value: "postgres"
+            - name: DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_USERNAME
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1024Mi
+            requests:
+              cpu: "1"
+              memory: 1024Mi
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: 3000
+            initialDelaySeconds: 10 # Time to wait after the container starts before the first probe
+            periodSeconds: 10 # How often to perform the probe
+            timeoutSeconds: 5 # How long to wait for the probe to timeout
+            successThreshold: 1 # Minimum consecutive successes for the probe to be considered successful after having failed
+            failureThreshold: 3 # Number of failures to allow before considering the container unhealthy
+
+          readinessProbe:
+            httpGet:
+              path: /healthcheck
+              port: 3000
+            initialDelaySeconds: 10 # This can be less than liveness probe to allow traffic as soon as the app is ready
+            periodSeconds: 10
+            timeoutSeconds: 5
+            successThreshold: 1
+            failureThreshold: 3

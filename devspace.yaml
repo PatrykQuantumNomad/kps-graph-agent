@@ -1,0 +1,68 @@
+version: v2beta1
+name: agent-prompts
+vars:
+  IMAGE: northamerica-northeast2-docker.pkg.dev/tcinc-dev/tc-tekstack-kps-na-ne2-docker-images/agents/kubert-agent-slack
+  IMAGE-DEV: northamerica-northeast2-docker.pkg.dev/tcinc-dev/tc-tekstack-kps-na-ne2-docker-images/agents/kubert-agent-slack-devspace
+images:
+  slack-agent:
+    image: ${IMAGE}
+    dockerfile: ./Dockerfile
+    context: ./
+    buildArgs:
+      PYTHON_VERSION: "3.12.5-slim-bullseye"
+      PORT: "3000"
+    rebuildStrategy: ignoreContextChanges
+    buildKit:
+      args: ["--platform", "linux/amd64,linux/arm64"]
+  dev-optimized:
+    image: ${IMAGE-DEV}
+    dockerfile: ./Dockerfile.dev
+    context: ./
+    buildArgs:
+      PYTHON_VERSION: "3.12.5-slim-bullseye"
+    rebuildStrategy: ignoreContextChanges
+    buildKit:
+      args: ["--platform", "linux/amd64,linux/arm64"]
+localRegistry:
+  enabled: false
+deployments:
+  slack-agent:
+    updateImageTags: true
+    kubectl:
+      manifests:
+        - devspace-deployment/agent/
+        - devspace-deployment/db/
+      patches:
+        - op: replace
+          target:
+            apiVersion: apps/v1
+            kind: Deployment
+            name: slack-bot-server
+          path: spec.template.spec.containers[0].image
+          value: "${IMAGE}"
+dev:
+  slack-agent:
+    # Select the pod via labelSelector:
+    labelSelector:
+      app: kubert-agent-slack
+
+    # Replace the container image with this dev-optimized image (allows to skip image building during development)
+    devImage: ${IMAGE-DEV}
+    # Sync files between the slocal filesystem and the development container
+    sync:
+      - path: ./:/app
+    # Open a terminal and use the following command to start it
+    terminal:
+      command: ./devspace_start.sh
+    # Inject a lightweight SSH server into the container (so your IDE can connect to the remote dev env)
+    ssh:
+      enabled: true
+      localHostname: kubert.devspace
+    # Make the following commands from my local machine available inside the dev container
+    proxyCommands:
+      - command: devspace
+      - command: kubectl
+      - gitCredentials: true
+    # Forward the following ports to be able access your application via localhost
+    ports:
+      - port: "3000:3000"
