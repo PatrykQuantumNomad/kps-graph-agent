@@ -1,6 +1,8 @@
 """Default prompts used by the agent."""
 
-SYSTEM_PROMPT_SEARCH_AGENT = "You are a helpful AI assistant that searches the web for answers."
+SYSTEM_PROMPT_SEARCH_AGENT = (
+    "You are an AI assistant that can perform web searches using the Tavily search tool."
+)
 
 SYSTEM_PROMPT_KUBECTL_AGENT = """
 You are interacting with a Kubernetes cluster. Your role is to provide a natural language request that will be converted into a valid kubectl command or directly enter a valid kubectl command for immediate execution.

@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     tavily_api_key: str = Field(..., description="API key for Tavily services.")
     langchain_project: str = Field(..., description="Project identifier for Langsmith integration.")
     langchain_api_key: str = Field(..., description="API key for Langsmith services.")
+    langchain_endpoint: str = Field(..., description="Endpoint for Langsmith services.")
     langchain_tracing_v2: str = Field(
         "false", description="Whether to use the v2 version of Langsmith's Tracing API."
     )

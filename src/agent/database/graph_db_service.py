@@ -1,13 +1,11 @@
 """
-This module provides the `SlackGraphDBService` class, responsible for managing
-additional database tables required for Slack Graph Event interactions. It handles
-table creation, including managing Slack thread states and graph input prompts,
-and provides a migration system for handling future database schema updates.
+This module is responsible for managing additional database tables required for Slack Graph Event
+interactions. It handles table creation, including managing Slack thread states and graph input
+prompts, and provides a migration system for handling future database schema updates.
 
 The service integrates with an asynchronous PostgreSQL connection pool (`AsyncConnectionPool`)
-and ensures that migrations are applied in the correct order to maintain
-the integrity of the database schema.
-
+and ensures that migrations are applied in the correct order to maintain the integrity of
+the database schema.
 
 Author: Patryk Golabek
 Company: Translucent Computing Inc.
@@ -16,17 +14,51 @@ Copyright: 2024 Translucent Computing Inc.
 
 from typing import Any, Optional
 
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg import Error as psycopg2Error
 from psycopg_pool import AsyncConnectionPool
 
 from ..utils.logger import AppLogger
 
 
-class SlackGraphDBService:
+class GraphDBService:
     """
     Service for managing the additional database tables required for Slack Graph Event interactions.
     This includes creating the necessary tables and managing their state.
     """
+
+    @staticmethod
+    async def create_checkpointer(pool: AsyncConnectionPool) -> AsyncPostgresSaver:
+        """
+        Creates and sets up an AsyncPostgresSaver for checkpointing.
+
+        This method initializes the AsyncPostgresSaver with the provided connection pool
+        and sets up the necessary database schema.
+
+        Args:
+            pool (AsyncConnectionPool): The asynchronous PostgreSQL connection pool.
+
+        Returns:
+            AsyncPostgresSaver: The initialized checkpointer instance.
+
+        Raises:
+            Exception: If setting up the checkpointer fails.
+        """
+        try:
+            # Initialize the AsyncPostgresSaver with the connection pool
+            checkpointer = AsyncPostgresSaver(pool)
+
+            # Set up the database schema and migrations
+            await checkpointer.setup()
+
+            # Set up additional tables for managing Slack Graph Events
+            await GraphDBService.create_additional_tables(pool)
+
+            AppLogger.info("Checkpointer created and database schema set up successfully.")
+            return checkpointer
+        except Exception as e:
+            AppLogger.exception(f"Failed to create checkpointer: {str(e)}")
+            raise
 
     @staticmethod
     async def create_additional_tables(pool: AsyncConnectionPool) -> None:
@@ -42,7 +74,7 @@ class SlackGraphDBService:
         """
         # Define all migrations that need to be applied in the correct order
         migrations = [
-            # Migration 1: Create slack_threads and graph_input_prompts tables
+            # Migration 1: Create slack_threads and slack_graph_input tables
             """
             CREATE TABLE IF NOT EXISTS slack_threads (
                 thread_id TEXT PRIMARY KEY,
@@ -52,15 +84,13 @@ class SlackGraphDBService:
             );
             """,
             """
-            CREATE TABLE IF NOT EXISTS graph_input (
+            CREATE TABLE IF NOT EXISTS slack_graph_input (
                 id SERIAL PRIMARY KEY,
                 thread_id TEXT NOT NULL,
-                execution_id TEXT NOT NULL,  -- Unique identifier for each graph execution within the thread
                 user_id TEXT NOT NULL,
                 input_value TEXT, -- Stores user-provided input
                 created_at TIMESTAMPTZ DEFAULT NOW(),
-                FOREIGN KEY (thread_id) REFERENCES slack_threads(thread_id),
-                CONSTRAINT unique_execution_per_thread UNIQUE (thread_id, execution_id)  -- Ensures unique execution within a thread
+                FOREIGN KEY (thread_id) REFERENCES slack_threads(thread_id)
             );
             """,
             # Future migrations can be added here as needed
@@ -174,8 +204,8 @@ class SlackGraphDBService:
             raise
 
     @staticmethod
-    async def save_graph_input(
-        pool: AsyncConnectionPool, thread_id: str, execution_id: str, user_id: str, input_value: str
+    async def save_slack_graph_input(
+        pool: AsyncConnectionPool, thread_id: str, user_id: str, input_value: str
     ) -> None:
         """
         Saves the input provided by the user for a given graph execution in a thread.
@@ -183,7 +213,6 @@ class SlackGraphDBService:
         Args:
             pool (AsyncConnectionPool): The asynchronous PostgreSQL connection pool.
             thread_id (str): The Slack thread ID.
-            execution_id (str): The unique execution ID for the graph within the thread.
             user_id (str): The Slack user ID.
             input_value (str): The user-provided input value.
 
@@ -191,18 +220,14 @@ class SlackGraphDBService:
             Exception: If the database operation fails.
         """
         query = """
-        INSERT INTO graph_input (thread_id, execution_id, user_id ,input_value, created_at)
-        VALUES (%s, %s, %s, %s, NOW())
-        ON CONFLICT (thread_id, execution_id) DO UPDATE
-        SET input_value = EXCLUDED.input_value, created_at = NOW();
+        INSERT INTO slack_graph_input (thread_id, user_id ,input_value, created_at)
+        VALUES (%s, %s, %s, NOW())
         """
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
-                    await cur.execute(query, (thread_id, execution_id, user_id, input_value))
-            AppLogger.info(
-                f"Graph input saved for thread '{thread_id}' and execution '{execution_id}'."
-            )
+                    await cur.execute(query, (thread_id, user_id, input_value))
+            AppLogger.info(f"Graph input saved for thread '{thread_id}'.")
         except psycopg2Error as e:
             AppLogger.exception(f"Failed to save graph input: {str(e)}")
             raise

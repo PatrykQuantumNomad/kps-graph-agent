@@ -8,11 +8,9 @@ Copyright: 2024 Translucent Computing Inc.
 """
 
 import re
-import uuid
-from datetime import datetime, timezone
 from typing import Any, Optional, Sequence, Union
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 from langgraph.graph.state import CompiledStateGraph
 from psycopg_pool import AsyncConnectionPool
@@ -21,9 +19,11 @@ from slack_sdk.models.blocks import Block
 
 from config import Settings
 
+from ..database.graph_db_service import GraphDBService
 from ..react.react_agent_service import ReActAgentService
+from ..react.utils import get_message_text
 from ..utils.logger import AppLogger
-from .slack_graph_service import SlackGraphDBService
+from .slack_message_service import SlackMessageService
 
 
 class SlackGraphEventHandler:
@@ -48,7 +48,7 @@ class SlackGraphEventHandler:
             settings (Settings): Application settings.
             graphs (Dict[str, CompiledStateGraph]): Dictionary of agent graphs.
             body (dict[str, Any]): The body of the Slack event.
-            thread_ts (str): Thread timestamp to respond in the same thread.
+            thread_ts (str): Slack thread timestamp to respond in the same thread.
             say (AsyncSay): A function to send a message back to the Slack user.
         """
         try:
@@ -56,7 +56,7 @@ class SlackGraphEventHandler:
             user_id = body.get("event", {}).get("user")
 
             # Check if the thread exists in the database
-            slack_thread = await SlackGraphDBService.get_slack_thread(db_pool, thread_ts)
+            slack_thread = await GraphDBService.get_slack_thread(db_pool, thread_ts)
 
             if not slack_thread:
                 # Parse the graph id (command) from the Slack message
@@ -66,7 +66,7 @@ class SlackGraphEventHandler:
                     return
 
                 # Create a new entry for this thread in the database
-                await SlackGraphDBService.create_slack_thread(db_pool, thread_ts, user_id, graph_id)
+                await GraphDBService.create_slack_thread(db_pool, thread_ts, user_id, graph_id)
 
                 await say(
                     text=f"Graph '{graph_id}' selected. Please provide the required input to proceed.",
@@ -88,46 +88,30 @@ class SlackGraphEventHandler:
                     await say(text=f"Provide a valid input for '{graph_id}'.", thread_ts=thread_ts)
                     return
 
-                # Generate a unique execution_id based on the thread, graph name, and user
-                execution_id = SlackGraphEventHandler.generate_execution_id(
-                    thread_ts, graph_id, user_id
-                )
-
-                # Save the new graph input in the database
-                await SlackGraphDBService.save_graph_input(
-                    db_pool, thread_ts, execution_id, user_id, input_value
+                # Save the new slack graph input in the database
+                await GraphDBService.save_slack_graph_input(
+                    db_pool, thread_ts, user_id, input_value
                 )
 
                 # Execute the graph with the input from the Slack thread
                 result = await SlackGraphEventHandler.execute_graph(
-                    graph_id, graph, settings, input_value, execution_id
+                    graph_id, graph, settings, thread_ts, input_value
                 )
 
+                # Get the last message from the result
+                message = result[-1]
+                slack_message_blocks = SlackMessageService.slack_message_blocks(
+                    get_message_text(message)
+                )
                 # Respond with the result or prompt for next input
                 await say(
-                    text=f"Graph executed successfully. Result: {result}", thread_ts=thread_ts
+                    text="Graph executed successfully.",
+                    blocks=slack_message_blocks,
+                    thread_ts=thread_ts,
                 )
         except Exception as e:
             AppLogger.exception(f"Error handling Slack event: {str(e)}")
             await say(text="An error occurred while processing your request.", thread_ts=thread_ts)
-
-    @staticmethod
-    def generate_execution_id(thread_ts: str, graph_id: str, user_id: str) -> str:
-        """
-        Generates a unique execution ID based on the thread, graph, and user.
-
-        Args:
-            thread_ts (str): The Slack thread timestamp.
-            graph_id (str): The name of the graph being executed.
-            user_id (str): The ID of the user executing the graph.
-
-        Returns:
-            str: A unique execution ID.
-        """
-        # Combine thread_ts, graph_name, and user_id to create a unique hash-based UUID
-        seed_data = f"{thread_ts}-{graph_id}-{user_id}-{datetime.now(timezone.utc).isoformat()}"
-        execution_id = uuid.uuid5(uuid.NAMESPACE_DNS, seed_data)
-        return str(execution_id)
 
     @staticmethod
     def parse_command(text: str) -> Optional[str]:
@@ -152,9 +136,9 @@ class SlackGraphEventHandler:
         graph_id: str,
         graph: CompiledStateGraph,
         settings: Settings,
+        thread_ts: str,
         input_text: str,
-        execution_id: str,
-    ) -> Union[str, dict[str, Any]]:
+    ) -> list[BaseMessage]:
         """
         Executes the graph with the provided input and returns the result.
 
@@ -162,8 +146,8 @@ class SlackGraphEventHandler:
             graph_id (str): The ID of the graph to execute.
             graph (CompiledStateGraph): The graph to execute.
             settings (Settings): The application settings.
+            thread_ts (str): Slack thread timestamp to respond in the same thread.
             input_text (str): The input text to be processed by the graph.
-            execution_id (str): The unique execution ID for the graph within the thread.
         Returns:
             str or dict: The result of the graph execution.
         """
@@ -173,7 +157,7 @@ class SlackGraphEventHandler:
             # Prepare the agent configuration
             react_config = ReActAgentService.get_agent_config(graph_id, settings)
             config_data = react_config.model_dump()
-            config_data["thread_id"] = execution_id
+            config_data["thread_id"] = thread_ts
             config = RunnableConfig(configurable=config_data)
 
             # Prepare input messages for the graph execution
@@ -182,10 +166,10 @@ class SlackGraphEventHandler:
             # Execute the graph and get result
             result = await graph.ainvoke({"messages": messages}, config=config)
 
-            return result
+            return result.get("messages") or []
         except Exception as e:
             AppLogger.error(f"Error executing graph '{graph.name}': {str(e)}")
-            return f"Error executing graph '{graph.name}': {str(e)}"
+            return [HumanMessage(content=f"Error executing graph '{graph.name}': {str(e)}")]
 
     @staticmethod
     async def handle_good_interaction() -> Optional[Sequence[Union[dict[str, Any], Block]]]:
